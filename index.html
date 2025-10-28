@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Book Finder — Alex</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:16px;background:#f7f7fb;color:#111}
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .search{display:flex;gap:8px}
+    input{padding:8px;border-radius:6px;border:1px solid #ddd}
+    button{padding:8px 12px;border-radius:6px;border:none;background:#0b63ff;color:#fff;cursor:pointer}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:16px}
+    .card{background:#fff;padding:12px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06);display:flex;gap:10px}
+    .cover{width:70px;height:100px;background:#eee;border-radius:4px;flex-shrink:0;object-fit:cover}
+    .meta{flex:1}
+    .meta h4{margin:0 0 6px 0;font-size:15px}
+    .meta p{margin:0;font-size:13px;color:#555}
+    .controls{display:flex;gap:6px;margin-top:8px}
+    .small{padding:6px 8px;font-size:13px}
+    .fav{background:#ff7a7a}
+    footer{margin-top:18px;text-align:center;color:#666}
+  </style>
+</head>
+<body>
+  <header>
+    <h2>Book Finder — Alex</h2>
+    <div class="search">
+      <input id="q" placeholder="Search book title (e.g., 'Operating Systems')" />
+      <input id="author" placeholder="Author (optional)" />
+      <button id="searchBtn">Search</button>
+    </div>
+  </header>
+
+  <div id="results" class="grid" aria-live="polite"></div>
+
+  <div style="display:flex;justify-content:center;margin-top:12px;gap:8px">
+    <button id="loadMore" class="small">Load more</button>
+    <button id="showFavs" class="small">Show favourites</button>
+  </div>
+
+  <footer>
+    <small>Data from Open Library • Covers loaded via covers API</small>
+  </footer>
+
+<script>
+const resultsEl = document.getElementById('results');
+const qEl = document.getElementById('q');
+const authorEl = document.getElementById('author');
+const searchBtn = document.getElementById('searchBtn');
+const loadMore = document.getElementById('loadMore');
+const showFavs = document.getElementById('showFavs');
+
+let page = 1;
+let lastQuery = null;
+let lastAuthor = null;
+const perPage = 20;
+
+function coverURL(cover_i){
+  return cover_i ? `https://covers.openlibrary.org/b/id/${cover_i}-M.jpg` : 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="140" height="200"><rect width="100%" height="100%" fill="%23eee"/><text x="50%" y="50%" alignment-baseline="middle" text-anchor="middle" fill="%23999" font-size="14">No cover</text></svg>';
+}
+
+function renderBooks(docs, append=false){
+  if(!append) resultsEl.innerHTML='';
+  if(!docs || docs.length===0){
+    if(!append) resultsEl.innerHTML = '<p style="grid-column:1/-1;color:#666">No results</p>';
+    return;
+  }
+  for(const doc of docs){
+    const card = document.createElement('div');
+    card.className='card';
+    const img = document.createElement('img');
+    img.className='cover';
+    img.src = coverURL(doc.cover_i);
+    img.alt = `Cover of ${doc.title}`;
+    const meta = document.createElement('div');
+    meta.className='meta';
+    const title = document.createElement('h4');
+    title.textContent = doc.title + (doc.subtitle ? `: ${doc.subtitle}` : '');
+    const author = document.createElement('p');
+    author.textContent = (doc.author_name ? doc.author_name.join(', ') : 'Unknown author');
+    const year = document.createElement('p');
+    year.textContent = doc.first_publish_year ? `First published: ${doc.first_publish_year}` : '';
+    const controls = document.createElement('div');
+    controls.className='controls';
+    const detailsBtn = document.createElement('button');
+    detailsBtn.className='small';
+    detailsBtn.textContent='Details';
+    detailsBtn.onclick = ()=> showDetails(doc);
+    const favBtn = document.createElement('button');
+    favBtn.className='small fav';
+    favBtn.textContent = isFavourite(doc.key) ? 'Unfav' : 'Fav';
+    favBtn.onclick = ()=>{
+      toggleFav(doc);
+      favBtn.textContent = isFavourite(doc.key) ? 'Unfav' : 'Fav';
+    };
+    controls.appendChild(detailsBtn);
+    controls.appendChild(favBtn);
+    meta.appendChild(title);
+    meta.appendChild(author);
+    meta.appendChild(year);
+    meta.appendChild(controls);
+    card.appendChild(img);
+    card.appendChild(meta);
+    resultsEl.appendChild(card);
+  }
+}
+
+function showDetails(doc){
+  const info = `
+Title: ${doc.title}
+Authors: ${doc.author_name ? doc.author_name.join(', ') : 'N/A'}
+First publish year: ${doc.first_publish_year || 'N/A'}
+Publishers: ${doc.publisher ? doc.publisher.join(', ') : 'N/A'}
+Subjects: ${doc.subject ? doc.subject.slice(0,6).join(', ') : 'N/A'}
+ISBNs: ${doc.isbn ? doc.isbn.slice(0,6).join(', ') : 'N/A'}
+Open Library key: ${doc.key}
+  `;
+  alert(info);
+}
+
+function getFavKey(){ return 'bf_favs_v1'; }
+function loadFavs(){ try { return JSON.parse(localStorage.getItem(getFavKey())||'[]'); } catch(e){ return []; } }
+function saveFavs(arr){ localStorage.setItem(getFavKey(), JSON.stringify(arr)); }
+function isFavourite(key){ return loadFavs().some(x=>x.key===key); }
+function toggleFav(doc){
+  const arr = loadFavs();
+  const idx = arr.findIndex(x=>x.key===doc.key);
+  if(idx>=0) { arr.splice(idx,1); }
+  else { arr.push({key:doc.key,title:doc.title,author:doc.author_name,cover:doc.cover_i}); }
+  saveFavs(arr);
+}
+
+async function searchBooks(reset=true){
+  const q = qEl.value.trim();
+  const author = authorEl.value.trim();
+  if(!q){ alert('Enter a book title to search'); return; }
+  if(reset){ page=1; resultsEl.innerHTML=''; }
+  lastQuery=q; lastAuthor=author;
+  const url = `https://openlibrary.org/search.json?title=${encodeURIComponent(q)}${author?`&author=${encodeURIComponent(author)}`:''}&page=${page}&limit=${perPage}`;
+  try {
+    searchBtn.disabled = true;
+    const res = await fetch(url);
+    const data = await res.json();
+    renderBooks(data.docs, !reset);
+    if(data.docs.length===perPage) loadMore.style.display='inline-block'; else loadMore.style.display='none';
+  } catch(err){
+    console.error(err);
+    alert('Error fetching results');
+  } finally{
+    searchBtn.disabled = false;
+  }
+}
+
+loadMore.onclick = ()=>{ page++; searchBooks(false); };
+searchBtn.onclick = ()=> searchBooks(true);
+showFavs.onclick = ()=>{
+  const favs = loadFavs();
+  if(!favs.length){ alert('No favourites yet'); return; }
+  resultsEl.innerHTML=''; // render saved favs as cards
+  const docs = favs.map(f=>({ title:f.title, author_name:f.author || [], cover_i:f.cover, key:f.key }));
+  renderBooks(docs,false);
+};
+</script>
+</body>
+</html>
